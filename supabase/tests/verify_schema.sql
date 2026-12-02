@@ -80,9 +80,18 @@ BEGIN
       ASSERT v_caught = 'FORBIDDEN', format('Expected FORBIDDEN, got %s', v_caught);
   END;
 
-  -- 6. Admin can cancel User A booking
+  -- 6. Admin can cancel User A booking, and second cancel raises CANC_ALREADY
   v_b1 := public.cancel_booking_atomic(v_b1.id, v_admin_id, 'admin@example.com');
   ASSERT v_b1.status = 'cancelled' AND v_b1.cancelled_by_role = 'admin', 'Admin cancel failed';
+
+  BEGIN
+    PERFORM public.cancel_booking_atomic(v_b1.id, v_admin_id, 'admin@example.com');
+    RAISE EXCEPTION 'Expected CANC_ALREADY';
+  EXCEPTION
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS v_caught = MESSAGE_TEXT;
+      ASSERT v_caught = 'CANC_ALREADY', format('Expected CANC_ALREADY, got %s', v_caught);
+  END;
 
   -- 7. Cancelled slot 09:00-10:00 can be re-booked
   v_b1 := public.create_booking_atomic('a', v_start, v_end, 'Rebook after cancel', v_user_b, 'userb@example.com', 'User B');

@@ -15,12 +15,13 @@ interface MyBookingsPanelProps {
   nowMs: number;
   loading: boolean;
   error: string | null;
+  actionError: string | null;
   cancellingId: string | null;
   onChangeScope: (scope: "mine" | "all") => void;
   onChangeStatusFilter: (status: "active" | "cancelled" | "all") => void;
   onRetry: () => void;
   onSignIn: () => void;
-  onCancelBooking: (bookingId: string) => Promise<void>;
+  onCancelBooking: (bookingId: string) => Promise<boolean>;
 }
 
 export function MyBookingsPanel({
@@ -32,6 +33,7 @@ export function MyBookingsPanel({
   nowMs,
   loading,
   error,
+  actionError,
   cancellingId,
   onChangeScope,
   onChangeStatusFilter,
@@ -133,6 +135,12 @@ export function MyBookingsPanel({
         </div>
       )}
 
+      {actionError && (
+        <div className="rb-notice rb-notice-error" role="alert">
+          <span>{actionError}</span>
+        </div>
+      )}
+
       {loading ? (
         <div className="rb-panel">
           <p style={{ color: "var(--slate-muted)" }}>Đang tải danh sách lịch...</p>
@@ -197,8 +205,8 @@ export function MyBookingsPanel({
                           className="rb-btn rb-btn-danger"
                           disabled={isBusy}
                           onClick={async () => {
-                            await onCancelBooking(item.id);
-                            setConfirmId(null);
+                            const ok = await onCancelBooking(item.id);
+                            if (ok) setConfirmId(null);
                           }}
                         >
                           {isBusy ? "Đang hủy..." : "Xác nhận hủy"}

@@ -135,16 +135,21 @@ export function BookingModal({
               <span>Phòng học</span>
               <select
                 value={roomId}
+                disabled={rooms.length === 0}
                 onChange={(e) => {
                   setRoomId(e.target.value);
                   setLocalError(null);
                 }}
               >
-                {rooms.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name} · {r.capacity} chỗ ({r.location})
-                  </option>
-                ))}
+                {rooms.length === 0 ? (
+                  <option value="">Đang tải danh sách phòng...</option>
+                ) : (
+                  rooms.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name} · {r.capacity} chỗ ({r.location})
+                    </option>
+                  ))
+                )}
               </select>
             </label>
 
@@ -233,7 +238,7 @@ export function BookingModal({
             <button
               type="submit"
               className="rb-btn rb-btn-navy"
-              disabled={submitting}
+              disabled={submitting || rooms.length === 0}
             >
               {submitting ? "Đang lưu..." : "Xác nhận đặt phòng"}
             </button>

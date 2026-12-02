@@ -11,6 +11,7 @@ export interface ApiRequestOptions {
   supabaseUrl?: string;
   anonKey?: string;
   accessToken?: string | null;
+  signal?: AbortSignal;
   fetchImpl?: typeof fetch;
 }
 
@@ -55,6 +56,7 @@ async function requestJson<T>(
 
   const response = await fetchImpl(`${supabaseUrl}/functions/v1/bookings${path}`, {
     ...init,
+    signal: options?.signal,
     headers,
   });
 

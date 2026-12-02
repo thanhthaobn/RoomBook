@@ -139,7 +139,7 @@ describe("RoomBook Supabase Cloud E2E Integration", () => {
     }
   });
 
-  it("AC-01 & AC-03: rejects unauthenticated writes with 401 and serves public schedule without leaking emails", async () => {
+  it("AC-01 & AC-03: rejects unauthenticated writes/mine with 401 and blocks direct PostgREST table reads", async () => {
     const unauthPost = await callApi("", {
       method: "POST",
       body: JSON.stringify({
@@ -151,6 +151,26 @@ describe("RoomBook Supabase Cloud E2E Integration", () => {
     });
     expect(unauthPost.status).toBe(401);
 
+    const unauthMine = await callApi("/mine", { method: "GET" });
+    expect(unauthMine.status).toBe(401);
+
+    const unauthCancel = await callApi(
+      "/550e8400-e29b-41d4-a716-446655440000/cancel",
+      { method: "PATCH" },
+    );
+    expect(unauthCancel.status).toBe(401);
+
+    // Direct PostgREST table access with anon key must be denied on bookings & admin_emails
+    const anonBookingsRes = await fetch(`${SUPABASE_URL}/rest/v1/bookings?select=*`, {
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
+    });
+    expect([401, 403]).toContain(anonBookingsRes.status);
+
+    const anonAdminsRes = await fetch(`${SUPABASE_URL}/rest/v1/admin_emails?select=*`, {
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
+    });
+    expect([401, 403]).toContain(anonAdminsRes.status);
+
     const publicGet = await callApi(`?date=${testDate}&roomId=all`, {
       method: "GET",
     });
@@ -160,7 +180,11 @@ describe("RoomBook Supabase Cloud E2E Integration", () => {
   });
 
   it("AC-04..AC-08 & AC-10..AC-11: executes full booking, validation, overlap, concurrency, ownership 403, cancel and admin override", async () => {
-    // 1. AC-04: User A creates 09:00-10:00 on room a
+    const adminClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
+    // 1. AC-04: User A creates 09:00-10:00 on room a; public GET must hide User A's email/name
     const createA = await callApi(
       "",
       {
@@ -179,12 +203,28 @@ describe("RoomBook Supabase Cloud E2E Integration", () => {
     createdBookingIds.push(bookingA.id);
     expect(bookingA.status).toBe("active");
 
-    // 2. AC-05: Reject invalid inputs (400)
+    const publicAfterA = await callApi(`?date=${testDate}&roomId=a`, {
+      method: "GET",
+    });
+    expect(publicAfterA.status).toBe(200);
+    const publicRow = (publicAfterA.body.bookings as Array<Record<string, unknown>>).find(
+      (b) => b.id === bookingA.id,
+    );
+    expect(publicRow).toBeDefined();
+    expect(publicRow?.userEmail).toBeNull();
+    expect(publicRow?.userName).toBeNull();
+    expect(publicRow?.isMine).toBe(false);
+
+    // 2. AC-05: Reject invalid inputs (400) and verify DB count does not change
     const invalidPayloads = [
-      { roomId: "a", startTime: "08:30", endTime: "09:30", title: "Early" },
-      { roomId: "a", startTime: "09:15", endTime: "10:15", title: "Odd minute" },
-      { roomId: "a", startTime: "10:00", endTime: "10:00", title: "Zero length" },
-      { roomId: "a", startTime: "11:00", endTime: "12:00", title: "   " },
+      { startAt: toVnIsoString(testDate, "08:30"), endAt: toVnIsoString(testDate, "09:30"), title: "Early" },
+      { startAt: toVnIsoString(testDate, "17:00"), endAt: toVnIsoString(testDate, "18:00"), title: "After 17:30" },
+      { startAt: toVnIsoString(testDate, "09:15"), endAt: toVnIsoString(testDate, "10:15"), title: "Odd minute" },
+      { startAt: `${testDate}T09:00:15+07:00`, endAt: `${testDate}T10:00:15+07:00`, title: "Odd seconds" },
+      { startAt: toVnIsoString(testDate, "17:00"), endAt: toVnIsoString(addDaysVn(testDate, 1), "09:30"), title: "Cross day" },
+      { startAt: toVnIsoString(testDate, "10:00"), endAt: toVnIsoString(testDate, "10:00"), title: "Zero length" },
+      { startAt: toVnIsoString(testDate, "11:00"), endAt: toVnIsoString(testDate, "12:00"), title: "   " },
+      { startAt: toVnIsoString(testDate, "11:00"), endAt: toVnIsoString(testDate, "12:00"), title: "x".repeat(121) },
     ];
     for (const bad of invalidPayloads) {
       const res = await callApi(
@@ -192,9 +232,9 @@ describe("RoomBook Supabase Cloud E2E Integration", () => {
         {
           method: "POST",
           body: JSON.stringify({
-            roomId: bad.roomId,
-            startAt: toVnIsoString(testDate, bad.startTime),
-            endAt: toVnIsoString(testDate, bad.endTime),
+            roomId: "a",
+            startAt: bad.startAt,
+            endAt: bad.endAt,
             title: bad.title,
           }),
         },
@@ -202,6 +242,9 @@ describe("RoomBook Supabase Cloud E2E Integration", () => {
       );
       expect(res.status).toBe(400);
     }
+
+    const badCalendarRes = await callApi("?date=2026-02-31", { method: "GET" });
+    expect(badCalendarRes.status).toBe(400);
 
     const tooFarDate = addDaysVn(getTodayVnDate(), 31);
     const tooFarRes = await callApi(
@@ -219,21 +262,27 @@ describe("RoomBook Supabase Cloud E2E Integration", () => {
     );
     expect(tooFarRes.status).toBe(400);
 
-    // 3. AC-06: Partial overlap 09:30-10:30 rejected with 409
-    const overlapRes = await callApi(
-      "",
-      {
-        method: "POST",
-        body: JSON.stringify({
-          roomId: "a",
-          startAt: toVnIsoString(testDate, "09:30"),
-          endAt: toVnIsoString(testDate, "10:30"),
-          title: "Overlap",
-        }),
-      },
-      userBToken,
-    );
-    expect(overlapRes.status).toBe(409);
+    // 3. AC-06: Partial overlap, exact duplicate, and containment rejected with 409
+    for (const overlap of [
+      { start: "09:30", end: "10:30" },
+      { start: "09:00", end: "10:00" },
+      { start: "09:00", end: "11:00" },
+    ]) {
+      const overlapRes = await callApi(
+        "",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            roomId: "a",
+            startAt: toVnIsoString(testDate, overlap.start),
+            endAt: toVnIsoString(testDate, overlap.end),
+            title: "Overlap",
+          }),
+        },
+        userBToken,
+      );
+      expect(overlapRes.status).toBe(409);
+    }
 
     // 4. AC-07: Adjacent 10:00-11:00 allowed (201) and other room 09:00-10:00 allowed (201)
     const adjacentRes = await callApi(
@@ -304,6 +353,15 @@ describe("RoomBook Supabase Cloud E2E Integration", () => {
     }
     expect([race1.status, race2.status].sort((x, y) => x - y)).toEqual([201, 409]);
 
+    const { data: raceRows } = await adminClient
+      .from("bookings")
+      .select("id, status")
+      .eq("room_id", "a")
+      .eq("status", "active")
+      .gte("start_at", toVnIsoString(testDate, "13:00"))
+      .lte("end_at", toVnIsoString(testDate, "14:00"));
+    expect(raceRows).toHaveLength(1);
+
     // 6. AC-11: User B cannot cancel User A's booking (403) nor read scope=all (403)
     const forbidCancel = await callApi(
       `/${bookingA.id}/cancel`,
@@ -312,17 +370,41 @@ describe("RoomBook Supabase Cloud E2E Integration", () => {
     );
     expect(forbidCancel.status).toBe(403);
 
+    const { data: stillActive } = await adminClient
+      .from("bookings")
+      .select("status")
+      .eq("id", bookingA.id)
+      .single();
+    expect(stillActive?.status).toBe("active");
+
     const forbidScope = await callApi("/mine?scope=all", { method: "GET" }, userBToken);
     expect(forbidScope.status).toBe(403);
 
-    // 7. AC-10: User A cancels own booking (200) -> User B can rebook 09:00-10:00 (201)
+    // 7. AC-10: User A cancels own booking (200) -> double-cancel fails 409 -> User B rebooks 09:00-10:00 (201)
     const ownerCancel = await callApi(
       `/${bookingA.id}/cancel`,
       { method: "PATCH" },
       userAToken,
     );
     expect(ownerCancel.status).toBe(200);
+    const firstCancelledAt = (ownerCancel.body.booking as { status: string; cancelledAt: string }).cancelledAt;
     expect((ownerCancel.body.booking as { status: string }).status).toBe("cancelled");
+
+    const doubleCancel = await callApi(
+      `/${bookingA.id}/cancel`,
+      { method: "PATCH" },
+      userAToken,
+    );
+    expect(doubleCancel.status).toBe(409);
+
+    const { data: afterDoubleCancel } = await adminClient
+      .from("bookings")
+      .select("cancelled_at")
+      .eq("id", bookingA.id)
+      .single();
+    expect(new Date(afterDoubleCancel?.cancelled_at as string).getTime()).toBe(
+      new Date(firstCancelledAt).getTime(),
+    );
 
     const rebookRes = await callApi(
       "",

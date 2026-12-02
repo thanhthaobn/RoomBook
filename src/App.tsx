@@ -246,6 +246,7 @@ function App() {
   >("active");
   const [myLoading, setMyLoading] = useState(false);
   const [myError, setMyError] = useState<string | null>(null);
+  const [myActionError, setMyActionError] = useState<string | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
 
   const [bookingModalOpen, setBookingModalOpen] = useState(false);
@@ -263,6 +264,10 @@ function App() {
   const [detailError, setDetailError] = useState<string | null>(null);
 
   const rootRef = useRef<HTMLDivElement>(null);
+  const scheduleReqIdRef = useRef(0);
+  const scheduleAbortRef = useRef<AbortController | null>(null);
+  const myReqIdRef = useRef(0);
+  const myAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
@@ -300,59 +305,96 @@ function App() {
   }, []);
 
   const loadDailySchedule = useCallback(async () => {
+    if (!isSupabaseConfigured()) return;
+    scheduleAbortRef.current?.abort();
+    const controller = new AbortController();
+    scheduleAbortRef.current = controller;
+    const reqId = ++scheduleReqIdRef.current;
+
     setScheduleLoading(true);
     setScheduleError(null);
     try {
-      const data = await fetchDailySchedule(selectedDate, room);
+      const data = await fetchDailySchedule(selectedDate, room, {
+        signal: controller.signal,
+      });
+      if (reqId !== scheduleReqIdRef.current) return;
       setRooms(data.rooms);
       setDailyBookings(data.bookings);
       setIsAdmin(data.isAdmin);
     } catch (err) {
+      if (controller.signal.aborted || reqId !== scheduleReqIdRef.current) {
+        return;
+      }
       const message =
         err instanceof Error
           ? err.message
           : "Không thể tải lịch phòng từ Supabase.";
       setScheduleError(message);
     } finally {
-      setScheduleLoading(false);
+      if (reqId === scheduleReqIdRef.current) {
+        setScheduleLoading(false);
+      }
     }
   }, [selectedDate, room]);
 
   const loadMyBookings = useCallback(async () => {
-    if (!user) {
+    if (!user || !isSupabaseConfigured()) {
+      myAbortRef.current?.abort();
+      myReqIdRef.current += 1;
       setMyBookings([]);
       setMyError(null);
+      setMyActionError(null);
+      setMyLoading(false);
       return;
     }
+    myAbortRef.current?.abort();
+    const controller = new AbortController();
+    myAbortRef.current = controller;
+    const reqId = ++myReqIdRef.current;
+
     setMyLoading(true);
     setMyError(null);
     try {
-      const data = await fetchMyBookings(myScope, myStatusFilter);
+      const data = await fetchMyBookings(myScope, myStatusFilter, {
+        signal: controller.signal,
+      });
+      if (reqId !== myReqIdRef.current) return;
       setMyBookings(data.bookings);
       setIsAdmin(data.isAdmin);
     } catch (err) {
+      if (controller.signal.aborted || reqId !== myReqIdRef.current) {
+        return;
+      }
       const message =
         err instanceof Error ? err.message : "Không thể tải lịch của bạn.";
       setMyError(message);
     } finally {
-      setMyLoading(false);
+      if (reqId === myReqIdRef.current) {
+        setMyLoading(false);
+      }
     }
   }, [user, myScope, myStatusFilter]);
 
   useEffect(() => {
-    if (view !== "schedule") return;
+    if (!isSupabaseConfigured()) return;
     const id = window.setTimeout(() => {
       void loadDailySchedule();
     }, 0);
-    return () => window.clearTimeout(id);
-  }, [view, user?.id, loadDailySchedule]);
+    return () => {
+      window.clearTimeout(id);
+      scheduleAbortRef.current?.abort();
+    };
+  }, [user?.id, view, loadDailySchedule]);
 
   useEffect(() => {
     if (view !== "schedule") return;
     const id = window.setTimeout(() => {
       void loadMyBookings();
     }, 0);
-    return () => window.clearTimeout(id);
+    return () => {
+      window.clearTimeout(id);
+      myAbortRef.current?.abort();
+    };
   }, [view, loadMyBookings]);
 
   useLayoutEffect(() => {
@@ -465,10 +507,14 @@ function App() {
   function openBookingModal(preferredRoomId?: string, startTime = "09:00") {
     if (view !== "schedule") {
       setView("schedule");
+      window.scrollTo({ top: 0, behavior: "smooth" });
     }
     if (!user) {
       setNotice("Vui lòng đăng nhập Google để đặt phòng học.");
       return;
+    }
+    if (rooms.length === 0 && !scheduleLoading) {
+      void loadDailySchedule();
     }
     const targetRoom =
       preferredRoomId && preferredRoomId !== "all"
@@ -501,16 +547,19 @@ function App() {
     }
   }
 
-  async function handleCancelFromPanel(bookingId: string) {
+  async function handleCancelFromPanel(bookingId: string): Promise<boolean> {
     setCancellingId(bookingId);
+    setMyActionError(null);
     try {
       await cancelBooking(bookingId);
       setNotice("Đã hủy lịch và giải phóng khung giờ.");
       await Promise.all([loadDailySchedule(), loadMyBookings()]);
+      return true;
     } catch (err) {
-      setNotice(
+      setMyActionError(
         err instanceof Error ? err.message : "Không thể hủy lịch lúc này.",
       );
+      return false;
     } finally {
       setCancellingId(null);
     }
@@ -1093,38 +1142,19 @@ function App() {
                   nowMs={nowMs}
                   loading={myLoading}
                   error={myError}
+                  actionError={myActionError}
                   cancellingId={cancellingId}
-                  onChangeScope={setMyScope}
-                  onChangeStatusFilter={setMyStatusFilter}
+                  onChangeScope={(nextScope) => {
+                    setMyActionError(null);
+                    setMyScope(nextScope);
+                  }}
+                  onChangeStatusFilter={(nextStatus) => {
+                    setMyActionError(null);
+                    setMyStatusFilter(nextStatus);
+                  }}
                   onRetry={() => void loadMyBookings()}
                   onSignIn={() => void handleSignIn()}
                   onCancelBooking={handleCancelFromPanel}
-                />
-
-                {bookingModalOpen && (
-                  <BookingModal
-                    key={`${modalRoomId}-${selectedDate}-${modalStartTime}`}
-                    open={bookingModalOpen}
-                    rooms={rooms}
-                    initialRoomId={modalRoomId}
-                    initialDate={selectedDate}
-                    initialStartTime={modalStartTime}
-                    submitting={bookingSubmitting}
-                    serverError={bookingModalError}
-                    onClose={() => setBookingModalOpen(false)}
-                    onSubmit={handleCreateBooking}
-                  />
-                )}
-
-                <BookingDetailModal
-                  booking={selectedBooking}
-                  rooms={rooms}
-                  isAdmin={isAdmin}
-                  nowMs={nowMs}
-                  cancelling={detailCancelling}
-                  error={detailError}
-                  onClose={() => setSelectedBooking(null)}
-                  onConfirmCancel={handleCancelFromDetail}
                 />
               </div>
             );
@@ -1269,6 +1299,32 @@ function App() {
           </div>
         </div>
       </footer>
+
+      {bookingModalOpen && (
+        <BookingModal
+          key={`${modalRoomId}-${selectedDate}-${modalStartTime}`}
+          open={bookingModalOpen}
+          rooms={rooms}
+          initialRoomId={modalRoomId}
+          initialDate={selectedDate}
+          initialStartTime={modalStartTime}
+          submitting={bookingSubmitting}
+          serverError={bookingModalError}
+          onClose={() => setBookingModalOpen(false)}
+          onSubmit={handleCreateBooking}
+        />
+      )}
+
+      <BookingDetailModal
+        booking={selectedBooking}
+        rooms={rooms}
+        isAdmin={isAdmin}
+        nowMs={nowMs}
+        cancelling={detailCancelling}
+        error={detailError}
+        onClose={() => setSelectedBooking(null)}
+        onConfirmCancel={handleCancelFromDetail}
+      />
     </div>
   );
 }

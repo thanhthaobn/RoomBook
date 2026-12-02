@@ -227,4 +227,161 @@ describe("Edge Function bookings handler", () => {
       userEmail: null,
     });
   });
+
+  it("returns 400 VALIDATION_ERROR for non-existent calendar date like 2026-02-31", async () => {
+    const res = await handleBookingsRequest(
+      new Request("https://edge.test/bookings?date=2026-02-31"),
+      makeGateway(),
+    );
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("returns 400 VALIDATION_ERROR when POST body is JSON null or array", async () => {
+    const gateway = makeGateway({
+      getUserFromToken: vi.fn().mockResolvedValue({
+        id: "u1",
+        email: "u1@example.com",
+        name: "U1",
+      }),
+    });
+
+    for (const rawBody of ["null", "[]", "123"]) {
+      const res = await handleBookingsRequest(
+        new Request("https://edge.test/bookings", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer jwt",
+          },
+          body: rawBody,
+        }),
+        gateway,
+      );
+      expect(res.status).toBe(400);
+    }
+  });
+
+  it("returns 400 VALIDATION_ERROR for invalid startAt timestamp or PG 22007/22008", async () => {
+    const gateway = makeGateway({
+      getUserFromToken: vi.fn().mockResolvedValue({
+        id: "u1",
+        email: "u1@example.com",
+        name: "U1",
+      }),
+      createBookingAtomic: vi.fn().mockRejectedValue({
+        code: "22008",
+        message: "date/time field value out of range",
+      }),
+    });
+
+    const badStringRes = await handleBookingsRequest(
+      new Request("https://edge.test/bookings", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer jwt",
+        },
+        body: JSON.stringify({
+          roomId: "a",
+          startAt: "not-a-date",
+          endAt: "2026-12-03T10:00:00+07:00",
+          title: "Test",
+        }),
+      }),
+      gateway,
+    );
+    expect(badStringRes.status).toBe(400);
+
+    const pgOverflowRes = await handleBookingsRequest(
+      new Request("https://edge.test/bookings", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer jwt",
+        },
+        body: JSON.stringify({
+          roomId: "a",
+          startAt: "2026-12-03T09:00:00+07:00",
+          endAt: "2026-12-03T10:00:00+07:00",
+          title: "Test",
+        }),
+      }),
+      gateway,
+    );
+    expect(pgOverflowRes.status).toBe(400);
+  });
+
+  it("maps CANC_ALREADY to 409, PAST_CANCEL to 400, NOT_FOUND to 404, bad UUID to 400", async () => {
+    const baseUser = vi.fn().mockResolvedValue({
+      id: "u1",
+      email: "u1@example.com",
+      name: "U1",
+    });
+
+    const badUuid = await handleBookingsRequest(
+      new Request("https://edge.test/bookings/not-uuid/cancel", {
+        method: "PATCH",
+        headers: { Authorization: "Bearer jwt" },
+      }),
+      makeGateway({ getUserFromToken: baseUser }),
+    );
+    expect(badUuid.status).toBe(400);
+
+    const already = await handleBookingsRequest(
+      new Request("https://edge.test/bookings/550e8400-e29b-41d4-a716-446655440000/cancel", {
+        method: "PATCH",
+        headers: { Authorization: "Bearer jwt" },
+      }),
+      makeGateway({
+        getUserFromToken: baseUser,
+        cancelBookingAtomic: vi.fn().mockRejectedValue({ code: "P0001", message: "CANC_ALREADY" }),
+      }),
+    );
+    expect(already.status).toBe(409);
+
+    const past = await handleBookingsRequest(
+      new Request("https://edge.test/bookings/550e8400-e29b-41d4-a716-446655440000/cancel", {
+        method: "PATCH",
+        headers: { Authorization: "Bearer jwt" },
+      }),
+      makeGateway({
+        getUserFromToken: baseUser,
+        cancelBookingAtomic: vi.fn().mockRejectedValue({ code: "P0001", message: "PAST_CANCEL" }),
+      }),
+    );
+    expect(past.status).toBe(400);
+
+    const notFound = await handleBookingsRequest(
+      new Request("https://edge.test/bookings/550e8400-e29b-41d4-a716-446655440000/cancel", {
+        method: "PATCH",
+        headers: { Authorization: "Bearer jwt" },
+      }),
+      makeGateway({
+        getUserFromToken: baseUser,
+        cancelBookingAtomic: vi.fn().mockRejectedValue({ code: "P0002", message: "NOT_FOUND" }),
+      }),
+    );
+    expect(notFound.status).toBe(404);
+  });
+
+  it("includes CORS headers when getUserFromToken throws unexpectedly", async () => {
+    const res = await handleBookingsRequest(
+      new Request("https://edge.test/bookings", {
+        method: "GET",
+        headers: {
+          Origin: "https://roombook.vercel.app",
+          Authorization: "Bearer bad",
+        },
+      }),
+      makeGateway({
+        getUserFromToken: vi.fn().mockRejectedValue(new Error("Auth outage")),
+      }),
+    );
+    expect(res.status).toBe(500);
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBe(
+      "https://roombook.vercel.app",
+    );
+  });
 });

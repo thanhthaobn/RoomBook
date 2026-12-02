@@ -6,8 +6,8 @@
 
 ## 1. Kiểm chứng tự động cục bộ (Đã chạy)
 
-- `npm test`: **21/21 unit tests PASS** (`src/lib/timeSlots.test.ts`, `src/lib/bookingsApi.test.ts`, `src/components/ScheduleGrid.test.ts`, `supabase/functions/bookings/handler.test.ts`)
-- `npx oxlint src supabase/functions`: **0 errors, 0 warnings**
+- `npm test`: **27/27 unit tests PASS** (`src/lib/timeSlots.test.ts`, `src/lib/bookingsApi.test.ts`, `src/components/ScheduleGrid.test.ts`, `supabase/functions/bookings/handler.test.ts`)
+- `npx oxlint src supabase/functions tests`: **0 errors, 0 warnings**
 - `npm run build` (`tsc -b && vite build`): **PASS**
 
 ## 2. Nghiệm thu Cloud & Production (Chờ cấu hình credentials ngoài)

@@ -227,11 +227,22 @@ function mapPgError(req: Request, err: unknown): Response {
       VALIDATION_MESSAGES[message],
     );
   }
-  if (code === "22P02" || code === "23514") {
+  if (code === "22P02" || code === "22007" || code === "22008" || code === "23514") {
     return errorResponse(req, 400, "VALIDATION_ERROR", "Dữ liệu không hợp lệ.");
   }
 
   return errorResponse(req, 500, "INTERNAL_ERROR", "Không thể xử lý yêu cầu lúc này.");
+}
+
+function isValidCalendarDate(dateStr: string): boolean {
+  if (!DATE_REGEX.test(dateStr)) return false;
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
 }
 
 function normalizeRouteSegments(pathname: string): string[] {
@@ -251,16 +262,16 @@ export async function handleBookingsRequest(
     return new Response(null, { status: 204, headers: corsHeaders(req) });
   }
 
-  const url = new URL(req.url);
-  const segments = normalizeRouteSegments(url.pathname);
-  const token = extractBearerToken(req);
-  const user = token ? await gateway.getUserFromToken(token) : null;
-
   try {
+    const url = new URL(req.url);
+    const segments = normalizeRouteSegments(url.pathname);
+    const token = extractBearerToken(req);
+    const user = token ? await gateway.getUserFromToken(token) : null;
+
     // GET /bookings?date=YYYY-MM-DD&roomId=all|a|b|c
     if (req.method === "GET" && segments.length === 0) {
       const dateParam = url.searchParams.get("date") || getTodayVnDate();
-      if (!DATE_REGEX.test(dateParam)) {
+      if (!isValidCalendarDate(dateParam)) {
         return errorResponse(
           req,
           400,
@@ -337,24 +348,40 @@ export async function handleBookingsRequest(
         );
       }
 
-      let body: Record<string, unknown>;
+      let parsed: unknown;
       try {
-        body = (await req.json()) as Record<string, unknown>;
+        parsed = await req.json();
       } catch {
         return errorResponse(req, 400, "VALIDATION_ERROR", "Body JSON không hợp lệ.");
       }
 
+      if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return errorResponse(
+          req,
+          400,
+          "VALIDATION_ERROR",
+          "Payload phải là đối tượng JSON hợp lệ.",
+        );
+      }
+
+      const body = parsed as Record<string, unknown>;
       const roomId = typeof body.roomId === "string" ? body.roomId.trim() : "";
       const startAt = typeof body.startAt === "string" ? body.startAt : "";
       const endAt = typeof body.endAt === "string" ? body.endAt : "";
       const title = typeof body.title === "string" ? body.title : "";
 
-      if (!roomId || !startAt || !endAt) {
+      if (
+        !roomId ||
+        !startAt ||
+        !endAt ||
+        !Number.isFinite(Date.parse(startAt)) ||
+        !Number.isFinite(Date.parse(endAt))
+      ) {
         return errorResponse(
           req,
           400,
           "VALIDATION_ERROR",
-          "Thiếu thông tin phòng hoặc thời gian đặt.",
+          "Thông tin phòng hoặc thời gian đặt không hợp lệ.",
         );
       }
 

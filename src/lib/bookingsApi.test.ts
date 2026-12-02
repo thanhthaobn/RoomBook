@@ -138,4 +138,24 @@ describe("bookingsApi client", () => {
       "https://demo.supabase.co/functions/v1/bookings/mine?scope=all&status=active",
     );
   });
+
+  it("forwards AbortSignal to fetchImpl to prevent stale response races", async () => {
+    const controller = new AbortController();
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({ rooms: [], bookings: [], isAdmin: false }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    await fetchDailySchedule("2026-12-03", "all", {
+      ...testConfig,
+      accessToken: null,
+      signal: controller.signal,
+      fetchImpl: fetchMock,
+    });
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(init.signal).toBe(controller.signal);
+  });
 });
