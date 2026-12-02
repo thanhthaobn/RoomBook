@@ -22,3 +22,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Env and SDD scratch
+.env
+.env.local
+.env.*.local
+.superpowers/
+.worktrees/
