@@ -1180,3 +1180,462 @@
     min-height: 440px;
   }
 }
+
+
+/* Auth Button & User Menu */
+.rb-auth-signin-btn {
+  height: 38px;
+  padding: 0 16px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.rb-auth-wrap {
+  position: relative;
+}
+
+.rb-user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 12px 3px 4px;
+  border-radius: 9999px;
+  background: var(--surface-low);
+  border: 1px solid var(--surface-high);
+  cursor: pointer;
+  color: var(--navy);
+  transition: background-color 0.2s ease;
+}
+
+.rb-user-pill:hover {
+  background: var(--surface-container);
+}
+
+.rb-user-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rb-user-name {
+  font-size: 13px;
+  font-weight: 600;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rb-admin-badge {
+  padding: 2px 7px;
+  border-radius: 9999px;
+  background: var(--navy);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.rb-auth-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: 230px;
+  background: #ffffff;
+  border: 1px solid var(--border-hair);
+  border-radius: 18px;
+  box-shadow: var(--shadow-hover);
+  padding: 8px;
+  z-index: 80;
+}
+
+.rb-auth-menu-head {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--surface-container);
+  margin-bottom: 6px;
+}
+
+.rb-auth-menu-head strong {
+  display: block;
+  font-size: 13.5px;
+  color: var(--navy);
+}
+
+.rb-auth-menu-head small {
+  display: block;
+  font-size: 12px;
+  color: var(--slate-muted);
+  word-break: break-all;
+}
+
+.rb-auth-menu-item {
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--navy);
+  cursor: pointer;
+}
+
+.rb-auth-menu-item:hover {
+  background: var(--surface-low);
+}
+
+.rb-auth-menu-item.danger {
+  color: #a62626;
+}
+
+/* Date navigation & 30-min Schedule Grid */
+.rb-date-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.rb-date-input {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  border: 1px solid var(--surface-high);
+  background: #ffffff;
+  color: var(--navy);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.rb-table-30m {
+  min-width: 1120px;
+}
+
+.rb-sticky-col {
+  position: sticky;
+  left: 0;
+  background: #ffffff;
+  z-index: 3;
+  min-width: 136px;
+  box-shadow: 2px 0 6px rgba(29, 43, 68, 0.04);
+}
+
+.rb-slot-btn {
+  width: 100%;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.rb-slot-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(29, 43, 68, 0.14);
+}
+
+.rb-empty-slot-btn {
+  width: 100%;
+  min-width: 42px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1px dashed var(--surface-high);
+  background: transparent;
+  color: var(--slate-muted);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.rb-empty-slot-btn:hover {
+  background: var(--surface-low);
+  border-color: var(--navy);
+  color: var(--navy);
+}
+
+.rb-state-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.rb-state-error {
+  color: #a62626;
+  font-weight: 500;
+}
+
+.rb-skeleton-line {
+  height: 20px;
+  border-radius: 10px;
+  background: linear-gradient(
+    90deg,
+    var(--surface-low) 0%,
+    var(--surface-high) 50%,
+    var(--surface-low) 100%
+  );
+  background-size: 200% 100%;
+  animation: rb-shimmer 1.4s infinite linear;
+}
+
+@keyframes rb-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.rb-notice-error {
+  background: #fff1f1;
+  border-color: #f3c4c4;
+  color: #8f1f1f;
+}
+
+.rb-btn-danger {
+  background: #b92b27;
+  color: #ffffff;
+}
+
+.rb-btn-danger:hover {
+  background: #96211e;
+}
+
+.rb-btn:disabled,
+.rb-chip:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* Booking & Detail Modals */
+.rb-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(7, 22, 46, 0.52);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 100;
+}
+
+.rb-modal-card {
+  width: 100%;
+  max-width: 520px;
+  background: #ffffff;
+  border-radius: 24px;
+  padding: 28px;
+  box-shadow: var(--shadow-hover);
+  border: 1px solid var(--border-hair);
+}
+
+.rb-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.rb-modal-head h2 {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--navy);
+  line-height: 1.25;
+}
+
+.rb-modal-close {
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  border: 1px solid var(--surface-high);
+  background: var(--surface-low);
+  color: var(--navy);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.rb-modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.rb-form-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px;
+}
+
+.rb-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rb-field span {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--slate);
+}
+
+.rb-field input,
+.rb-field select {
+  height: 42px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--surface-high);
+  background: var(--surface-low);
+  color: var(--navy);
+  font-size: 14px;
+}
+
+.rb-field input:focus,
+.rb-field select:focus {
+  background: #ffffff;
+  border-color: var(--navy);
+}
+
+.rb-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.rb-detail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--surface-low);
+  margin-bottom: 16px;
+}
+
+.rb-detail-list div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.rb-detail-list span {
+  color: var(--slate-muted);
+}
+
+.rb-detail-list strong {
+  color: var(--navy);
+  text-align: right;
+}
+
+/* My Bookings Panel */
+.rb-my-bookings {
+  margin-top: 28px;
+}
+
+.rb-my-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.rb-my-head h2 {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.rb-my-guest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.rb-my-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+}
+
+.rb-my-card {
+  padding: 20px;
+}
+
+.rb-my-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rb-status-pill {
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.rb-status-pill.active {
+  background: #e6f4ee;
+  color: #1f5f46;
+}
+
+.rb-status-pill.cancelled {
+  background: #f2f4f8;
+  color: var(--slate-muted);
+}
+
+.rb-my-time {
+  font-size: 13.5px;
+  color: var(--slate);
+}
+
+.rb-my-owner {
+  font-size: 12.5px;
+  color: var(--slate-muted);
+}
+
+.rb-my-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 10px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 1024px) {
+  .rb-my-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .rb-user-name {
+    display: none;
+  }
+  .rb-form-row,
+  .rb-my-grid {
+    grid-template-columns: 1fr;
+  }
+  .rb-modal-card {
+    padding: 20px;
+  }
+  .rb-sticky-col {
+    min-width: 110px;
+  }
+}
